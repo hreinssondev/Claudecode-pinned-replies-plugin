@@ -227,16 +227,16 @@ test('a chat starts with the stored setup, and a press stores the new one', asyn
   expect(await ui.find({ type: 'Button', text: /reply 2/ })).toBeTruthy()
   await ui.press({ key: 'older' })
   expect(await ui.find({ type: 'Button', text: /reply 1/ })).toBeTruthy()
-  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: false, isOlderHidden: false })
+  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: false, isOlderHidden: false, isChatOnly: true })
   await ui.press({ key: 'toggle' })
-  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: true, isOlderHidden: false })
+  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: true, isOlderHidden: false, isChatOnly: true })
   await ui.unmount()
 })
 
 test('with nothing stored yet, the first chat to start stores its own setup', async ($, on) => {
   const saved: Record<string, unknown> = {}
   await startWith($, on, saved)
-  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: false, isOlderHidden: false })
+  expect(saved.setup).toEqual({ isHidden: false, isCollapsed: false, isOlderHidden: false, isChatOnly: true })
 })
 
 test('every message is drawn dimmed, the newest too', async $ => {
@@ -247,4 +247,64 @@ test('every message is drawn dimmed, the newest too', async $ => {
     expect((await ui.find({ type: 'Button', text: new RegExp(`reply ${n}`) }))?.props.dimColor).toBe(true)
   }
   await ui.unmount()
+})
+
+const toolRow = (isExpanded: boolean) => ({
+  plugin: 'pinned-replies',
+  surface: 'terminal',
+  component: 'ToolUse',
+  requestId: 't1',
+  props: { tool_use_id: 't1', tool: 'Bash', input: { command: 'ls' }, isRunning: false, isErrored: false, isInterrupted: false, isExpanded },
+}) as const
+
+test('chat only hides tool rows, ctrl+o still shows them, and /chatonly brings them back', async ($, on) => {
+  mock.store(on)
+  // Nothing draws beneath the plugin: this hook stands for the engine's own tool rows.
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+
+  let row = await $.ui.mount(toolRow(false))
+  expect(await row.find({ text: /engine/ })).toBeFalsy()
+  await row.unmount()
+
+  row = await $.ui.mount(toolRow(true))
+  expect(await row.find({ text: /engine/ })).toBeTruthy()
+  await row.unmount()
+
+  const { text } = await $.command.run({ command: 'chatonly' })
+  expect(text).toBe('Tool calls shown.')
+  row = await $.ui.mount(toolRow(false))
+  expect(await row.find({ text: /engine/ })).toBeTruthy()
+  await row.unmount()
+})
+
+const groupRow = (isExpanded: boolean) => ({
+  plugin: 'pinned-replies',
+  surface: 'terminal',
+  component: 'ToolGroup',
+  requestId: 'g1',
+  props: { calls: [{ tool_use_id: 't1', tool: 'Bash', input: { command: 'ls' } }], isActive: false, isExpanded },
+}) as const
+
+test('chat only hides a tool group even when another mod unfolded it', async ($, on) => {
+  mock.store(on)
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+
+  for (const isExpanded of [false, true]) {
+    const row = await $.ui.mount(groupRow(isExpanded))
+    expect(await row.find({ text: /engine/ })).toBeFalsy()
+    await row.unmount()
+  }
+
+  await $.command.run({ command: 'chatonly' })
+  const row = await $.ui.mount(groupRow(false))
+  expect(await row.find({ text: /engine/ })).toBeTruthy()
+  await row.unmount()
 })

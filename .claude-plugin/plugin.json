@@ -1,7 +1,7 @@
 {
   "name": "pinned-replies",
-  "version": "0.1.0",
-  "description": "Pins Claude's last 4 messages in a band above the prompt",
+  "version": "0.2.1",
+  "description": "Pins Claude's last 4 messages in a band above the prompt, and can hide tool calls from the chat",
   "types": "./types/index.d.ts",
   "license": "MIT",
   "author": {

@@ -5,7 +5,7 @@
     {
       "name": "pinned-replies",
       "source": "./",
-      "description": "Pins Claude's last 4 messages in a band above the prompt"
+      "description": "Pins Claude's last 4 messages in a band above the prompt, and can hide tool calls from the chat"
     }
   ]
 }

@@ -8,7 +8,8 @@ A Claude Code plugin that pins Claude's last 4 messages in a band right above th
 - `−` / `+` beside it hides the dimmed messages, so only the current one shows, or brings them back.
 - A message already fully visible in the chat above is left out of the band; when it scrolls out of view it comes back. (Claude Code reports what is on screen only in its fullscreen layout, the default outside tmux; elsewhere the band keeps every message.)
 - `/pinned` hides or shows the band altogether.
-- The setup is remembered: `▾` / `▸`, `−` / `+` and `/pinned` are stored as you change them, and every new chat starts that way (an open chat takes it on `/reload-plugins`).
+- Chat only (on by default): tool calls and their output (`Bash(...)`, `Read 3 files`, diffs) are left out of the chat, so it shows only your messages and Claude's. `ctrl+o` still shows everything (in the fullscreen layout; elsewhere use `/chatonly`); `/chatonly` turns it off or on again. Works alongside other mods that redraw tool rows.
+- The setup is remembered: `▾` / `▸`, `−` / `+`, `/pinned` and `/chatonly` are stored as you change them, and every new chat starts that way (an open chat takes it on `/reload-plugins`).
 - Only Claude's text replies in the main conversation are pinned: tool output and subagents' replies are left out. Resuming a session fills the band from its history; `/clear` empties it.
 
 Without a mouse: `ctrl+x tab` focuses the band, Tab moves between its buttons, Enter presses one.

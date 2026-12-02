@@ -23,13 +23,15 @@ const isOlderHidden = atom({ plugin: 'pinned-replies', key: 'isOlderHidden' } as
 const isStale = atom({ plugin: 'pinned-replies', key: 'isStale' } as const, false)
 // The message shown in full, by its text; it lets go once the message leaves the band.
 const expanded = atom({ plugin: 'pinned-replies', key: 'expanded' } as const, null)
+// True while the transcript leaves out tool calls and their output (ctrl+o still shows all).
+const isChatOnly = atom({ plugin: 'pinned-replies', key: 'isChatOnly' } as const, true)
 
 const keepLast = (list: Recent, text: string): Recent => [...list, text].slice(-KEEP)
 
 // The band's setup (its toggles and /pinned) is kept in the plugin's store, across
 // chats: each change is stored, and every chat starts, or reloads, with the last.
 const SETUP = 'setup'
-type Setup = { isHidden: boolean; isCollapsed: boolean; isOlderHidden: boolean }
+type Setup = { isHidden: boolean; isCollapsed: boolean; isOlderHidden: boolean; isChatOnly?: boolean }
 
 const isSetup = (value: unknown): value is Setup =>
   typeof value === 'object' &&
@@ -43,6 +45,7 @@ async function saveSetup($: EngineInterface) {
     isHidden: await read($, isHidden),
     isCollapsed: await read($, isCollapsed),
     isOlderHidden: await read($, isOlderHidden),
+    isChatOnly: await read($, isChatOnly),
   }
   await $.store.set(SETUP, setup)
 }
@@ -136,6 +139,10 @@ export const register: Register = on => {
       name: 'pinned',
       description: "Show or hide Claude's last messages pinned above the prompt",
     })
+    await $.command.register({
+      name: 'chatonly',
+      description: 'Show or hide tool calls and their output in the chat',
+    })
     // A resumed session starts with its last replies; a reload keeps what it had.
     const seeded = (await $.session.messages())
       .filter(m => m.role === 'assistant' && m.text.trim())
@@ -147,6 +154,8 @@ export const register: Register = on => {
       await update($, isHidden, () => setup.isHidden)
       await update($, isCollapsed, () => setup.isCollapsed)
       await update($, isOlderHidden, () => setup.isOlderHidden)
+      // A setup stored before the chat-only switch keeps the default.
+      if (typeof setup.isChatOnly === 'boolean') await update($, isChatOnly, () => setup.isChatOnly === true)
     } else {
       // Nothing stored yet: this chat's own setup becomes the one every chat starts with.
       await saveSetup($)
@@ -170,6 +179,36 @@ export const register: Register = on => {
     await saveSetup($)
 
     return { text: hidden ? 'Pinned replies hidden.' : 'Pinned replies shown.' }
+  })
+
+  on('command.run', { command: 'chatonly' }, async $ => {
+    let chatOnly = false
+    await update($, isChatOnly, was => (chatOnly = !was))
+    await saveSetup($)
+
+    return { text: chatOnly ? 'Tool calls hidden: only messages show (ctrl+o shows all).' : 'Tool calls shown.' }
+  })
+
+  // Chat only: tool rows draw nothing, unless the view draws them in full (ctrl+o, --verbose).
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    if (e.props.isExpanded || !(await read($, isChatOnly))) return next(e)
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
+  })
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (e.props.isExpanded || !(await read($, isChatOnly))) return next(e)
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
+  })
+  // A group is hidden even when marked expanded: another mod may unfold it into rows
+  // (compact-edits does), and the fullscreen ctrl+o transcript draws rows, not groups.
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (!(await read($, isChatOnly))) return next(e)
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
   })
 
   on('prompt.submit', async ($, e, next) => {
